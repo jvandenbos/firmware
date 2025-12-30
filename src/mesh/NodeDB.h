@@ -229,6 +229,18 @@ class NodeDB
      */
     size_t getNumOnlineMeshNodes(bool localOnly = false);
 
+    /**
+     * Proactively remove stale nodes from the database.
+     * Removes nodes not heard from in `maxAgeSecs` seconds, preserving:
+     * - Our own node
+     * - Favorite nodes
+     * - Ignored nodes (user explicitly marked)
+     * - Nodes with verified keys
+     * @param maxAgeSecs Maximum age in seconds before a node is considered stale (default 24 hours)
+     * @return Number of nodes pruned
+     */
+    size_t pruneStaleNodes(uint32_t maxAgeSecs = 24 * 60 * 60);
+
     void initConfigIntervals(), initModuleConfigIntervals(), resetNodes(bool keepFavorites = false),
         removeNodeByNum(NodeNum nodeNum);
 

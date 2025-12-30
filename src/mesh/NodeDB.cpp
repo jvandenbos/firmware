@@ -1551,6 +1551,46 @@ uint32_t sinceReceived(const meshtastic_MeshPacket *p)
 
 #define NUM_ONLINE_SECS (60 * 60 * 2) // 2 hrs to consider someone offline
 
+size_t NodeDB::pruneStaleNodes(uint32_t maxAgeSecs)
+{
+    size_t pruned = 0;
+    NodeNum myNode = getNodeNum();
+
+    // Iterate backwards so we can safely remove elements
+    for (int i = numMeshNodes - 1; i >= 0; i--) {
+        meshtastic_NodeInfoLite *node = &meshNodes->at(i);
+
+        // Never prune our own node
+        if (node->num == myNode)
+            continue;
+
+        // Preserve favorite, ignored, and key-verified nodes
+        if (node->is_favorite || node->is_ignored ||
+            (node->bitfield & NODEINFO_BITFIELD_IS_KEY_MANUALLY_VERIFIED_MASK))
+            continue;
+
+        // Check if node is stale
+        uint32_t age = sinceLastSeen(node);
+        if (age > maxAgeSecs) {
+            LOG_INFO("Pruning stale node 0x%x (last seen %u seconds ago)", node->num, age);
+
+            // Shift remaining nodes down
+            for (int j = i; j < numMeshNodes - 1; j++) {
+                meshNodes->at(j) = meshNodes->at(j + 1);
+            }
+            numMeshNodes--;
+            pruned++;
+        }
+    }
+
+    if (pruned > 0) {
+        LOG_INFO("Pruned %u stale nodes, %u nodes remaining", pruned, numMeshNodes);
+        notifyObservers(true);
+    }
+
+    return pruned;
+}
+
 size_t NodeDB::getNumOnlineMeshNodes(bool localOnly)
 {
     size_t numseen = 0;
@@ -1952,6 +1992,16 @@ meshtastic_NodeInfoLite *NodeDB::getOrCreateMeshNode(NodeNum n)
     meshtastic_NodeInfoLite *lite = getMeshNode(n);
 
     if (!lite) {
+        // Proactively prune stale nodes when approaching capacity (90%)
+        // This helps avoid the hard eviction path and keeps the DB healthier
+        if (numMeshNodes >= (MAX_NUM_NODES * 9 / 10)) {
+            size_t pruned = pruneStaleNodes();
+            if (pruned > 0) {
+                LOG_INFO("Proactive pruning freed %u slots at %d%% capacity", pruned,
+                         (numMeshNodes * 100) / MAX_NUM_NODES);
+            }
+        }
+
         if (isFull()) {
             LOG_INFO("Node database full with %i nodes and %u bytes free. Erasing oldest entry", numMeshNodes,
                      memGet.getFreeHeap());

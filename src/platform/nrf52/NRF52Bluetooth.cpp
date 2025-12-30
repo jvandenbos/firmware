@@ -247,6 +247,11 @@ void NRF52Bluetooth::setup()
     Bluefruit.autoConnLed(false);
     Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
     Bluefruit.begin();
+
+    // Set BLE TX power to maximum (+4 dBm) for better range
+    // Supported values: -40, -20, -16, -12, -8, -4, 0, +3, +4 dBm
+    Bluefruit.setTxPower(4);
+    LOG_INFO("BLE TX power set to +4 dBm");
     // Clear existing data.
     Bluefruit.Advertising.stop();
     Bluefruit.Advertising.clearData();
